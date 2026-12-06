@@ -1,8 +1,8 @@
 diff --git a/common/common.h b/common/common.h
-index c5a803757..255c108ca 100644
+index e5f4fb2af..fb7fc44c1 100644
 --- a/common/common.h
 +++ b/common/common.h
-@@ -539,7 +539,9 @@ struct common_params {
+@@ -692,7 +692,9 @@ struct common_params {
      std::vector<std::string> api_keys;
  
      std::string ssl_file_key  = "";                                                                         // NOLINT
@@ -12,53 +12,52 @@ index c5a803757..255c108ca 100644
 +    std::string ssl_cert = "";                                                                         // NOLINT
  
      std::map<std::string, std::string> default_template_kwargs;
- 
+     bool preserve_reasoning_specified = false;
 diff --git a/common/log.cpp b/common/log.cpp
-index b17d2b62c..f33876340 100644
+index 25f12684e..eb43dfb34 100644
 --- a/common/log.cpp
 +++ b/common/log.cpp
-@@ -21,7 +21,8 @@
- #    include <unistd.h>
- #endif // defined(_WIN32)
+@@ -14,7 +14,8 @@
+ #include <vector>
+ #include <algorithm>
  
 -int common_log_verbosity_thold = LOG_DEFAULT_LLAMA;
 +void (*log_callback)(const char*) = nullptr;
 +int common_log_verbosity_thold = -2;
  
- void common_log_set_verbosity_thold(int verbosity) {
-     common_log_verbosity_thold = verbosity;
-@@ -108,6 +109,7 @@ struct common_log_entry {
-         }
+ int common_log_get_verbosity_thold(void) {
+     return common_log_verbosity_thold;
+@@ -146,6 +147,7 @@ struct common_log_entry {
  
-         fprintf(fcur, "%s", msg.data());
+         // the reset goes before the trailing newlines, so that every line carries its own colors
+         const bool reset = level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_DEBUG;
 +        if (log_callback) log_callback(msg.data());
  
-         if (level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_DEBUG) {
-             fprintf(fcur, "%s", g_col[COMMON_LOG_COL_DEFAULT]);
+         size_t end = strlen(msg.data());
+         while (end > 0 && msg[end - 1] == '\n') {
 diff --git a/common/log.h b/common/log.h
-index f0f8471b5..c1eb92d7e 100644
+index 93ea58e76..16c9b75d1 100644
 --- a/common/log.h
 +++ b/common/log.h
-@@ -36,6 +36,7 @@ enum log_colors {
+@@ -37,6 +37,7 @@ enum log_colors {
      LOG_COLORS_ENABLED  = 1,
  };
  
 +extern void (*log_callback)(const char*);
  // needed by the LOG_TMPL macro to avoid computing log arguments if the verbosity lower
  // set via common_log_set_verbosity()
- extern int common_log_verbosity_thold;
+ int  common_log_get_verbosity_thold(void);
 diff --git a/ggml/src/CMakeLists.txt b/ggml/src/CMakeLists.txt
-index 265023733..9fc397404 100644
+index 20de5a864..570fac830 100644
 --- a/ggml/src/CMakeLists.txt
 +++ b/ggml/src/CMakeLists.txt
-@@ -136,18 +136,6 @@ endif()
- # posix_memalign came in POSIX.1-2001 / SUSv3
- # M_PI is an XSI extension since POSIX.1-2001 / SUSv3, came in XPG1 (1985)
+@@ -131,16 +131,7 @@ endif()
+ # POSIX conformance
+ #
  
--# Somehow in OpenBSD whenever POSIX conformance is specified
--# some string functions rely on locale_t availability,
--# which was introduced in POSIX.1-2008, forcing us to go higher
--if (CMAKE_SYSTEM_NAME MATCHES "OpenBSD")
+-# POSIX.1-2001 with XSI extensions provides clock_gettime, CLOCK_MONOTONIC, posix_memalign and M_PI.
+-# OpenBSD needs POSIX.1-2008 for locale_t. FreeBSD needs it for F_DUPFD_CLOEXEC and strnlen.
+-if (CMAKE_SYSTEM_NAME MATCHES "OpenBSD|FreeBSD")
 -    add_compile_definitions(_XOPEN_SOURCE=700)
 -elseif (CMAKE_SYSTEM_NAME MATCHES "AIX")
 -    # Don't define _XOPEN_SOURCE.  We need _ALL_SOURCE, which is the default,
@@ -66,11 +65,11 @@ index 265023733..9fc397404 100644
 -else()
 -    add_compile_definitions(_XOPEN_SOURCE=600)
 -endif()
--
++# LlamaLib: _XOPEN_SOURCE is not defined here (removed by the LlamaLib patch).
+ 
  # Data types, macros and functions related to controlling CPU affinity and
  # some memory allocation are available on Linux through GNU extensions in libc
- if (CMAKE_SYSTEM_NAME MATCHES "Linux" OR CMAKE_SYSTEM_NAME MATCHES "Android")
-@@ -186,7 +174,7 @@ endif()
+@@ -180,7 +171,7 @@ endif()
  # ggml
  
  if (GGML_BACKEND_DL AND NOT BUILD_SHARED_LIBS)
@@ -80,10 +79,10 @@ index 265023733..9fc397404 100644
  
  add_library(ggml-base
 diff --git a/ggml/src/ggml-hip/CMakeLists.txt b/ggml/src/ggml-hip/CMakeLists.txt
-index 80037d243..19ea71b7c 100644
+index 7d9b71d1c..312f0851b 100644
 --- a/ggml/src/ggml-hip/CMakeLists.txt
 +++ b/ggml/src/ggml-hip/CMakeLists.txt
-@@ -134,7 +134,7 @@ else()
+@@ -130,7 +130,7 @@ else()
  endif()
  
  if (GGML_STATIC)
@@ -91,9 +90,9 @@ index 80037d243..19ea71b7c 100644
 +    message(WARNING "Static linking not supported for HIP/ROCm")
  endif()
  
- target_link_libraries(ggml-hip PRIVATE ggml-base hip::host roc::rocblas roc::hipblas)
+ if (GGML_HIP_RCCL)
 diff --git a/ggml/src/ggml-metal/ggml-metal-context.h b/ggml/src/ggml-metal/ggml-metal-context.h
-index abf4b06ed..a7f73fdda 100644
+index b538b1ad2..560248ea3 100644
 --- a/ggml/src/ggml-metal/ggml-metal-context.h
 +++ b/ggml/src/ggml-metal/ggml-metal-context.h
 @@ -21,6 +21,7 @@ void ggml_metal_synchronize(ggml_metal_t ctx);
@@ -105,10 +104,10 @@ index abf4b06ed..a7f73fdda 100644
  
  enum ggml_status ggml_metal_graph_compute (ggml_metal_t ctx, struct ggml_cgraph * gf);
 diff --git a/ggml/src/ggml-metal/ggml-metal-context.m b/ggml/src/ggml-metal/ggml-metal-context.m
-index 5d3a8ce41..18ca6016e 100644
+index b35067724..aefb3e7cb 100644
 --- a/ggml/src/ggml-metal/ggml-metal-context.m
 +++ b/ggml/src/ggml-metal/ggml-metal-context.m
-@@ -326,6 +326,66 @@ void ggml_metal_set_tensor_async(ggml_metal_t ctx, struct ggml_tensor * tensor,
+@@ -369,6 +369,66 @@ void ggml_metal_set_tensor_async(ggml_metal_t ctx, struct ggml_tensor * tensor,
      }
  }
  
@@ -175,7 +174,7 @@ index 5d3a8ce41..18ca6016e 100644
  void ggml_metal_get_tensor_async(ggml_metal_t ctx, const struct ggml_tensor * tensor, void * data, size_t offset, size_t size) {
      @autoreleasepool {
          id<MTLDevice> device = ggml_metal_device_get_obj(ctx->dev);
-@@ -334,7 +394,11 @@ void ggml_metal_get_tensor_async(ggml_metal_t ctx, const struct ggml_tensor * te
+@@ -377,7 +437,11 @@ void ggml_metal_get_tensor_async(ggml_metal_t ctx, const struct ggml_tensor * te
                                                           options:MTLResourceStorageModeShared
                                                       deallocator:nil];
  
@@ -188,24 +187,11 @@ index 5d3a8ce41..18ca6016e 100644
  
          struct ggml_metal_buffer_id bid_src = ggml_metal_get_buffer_id(tensor);
          if (bid_src.metal == nil) {
-diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index 23d6d39e0..052f93ad2 100644
---- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-+++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -104,7 +104,7 @@ static bool is_pow2(uint32_t x) { return x > 1 && (x & (x-1)) == 0; }
-         if (err_ != vk::Result::eSuccess) {                         \
-             fprintf(stderr, "ggml_vulkan: %s error %s at %s:%d\n",  \
-                 #err, to_string(err_).c_str(), __FILE__, __LINE__); \
--            exit(1);                                                \
-+            std::terminate();                                       \
-         }                                                           \
-     } while (0)
- 
 diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
-index d644cca8a..789ca0174 100644
+index dff1f3197..04697aa1e 100644
 --- a/ggml/src/ggml.c
 +++ b/ggml/src/ggml.c
-@@ -253,7 +253,12 @@ void ggml_abort(const char * file, int line, const char * fmt, ...) {
+@@ -271,7 +271,12 @@ void ggml_abort(const char * file, int line, const char * fmt, ...) {
          ggml_print_backtrace();
      }
  
@@ -220,42 +206,54 @@ index d644cca8a..789ca0174 100644
  
  // ggml_print_backtrace is registered with std::set_terminate by ggml.cpp
 diff --git a/tools/mtmd/CMakeLists.txt b/tools/mtmd/CMakeLists.txt
-index 3be3c27e8..54e2e4132 100644
+index 273c5148f..719084be5 100644
 --- a/tools/mtmd/CMakeLists.txt
 +++ b/tools/mtmd/CMakeLists.txt
-@@ -82,17 +82,3 @@ if (TARGET mtmd)
-                             "It must not link against common")
+@@ -191,29 +191,3 @@ if (TARGET mtmd)
+                             "It must not link against llama-common")
      endif()
  endif()
 -
--add_executable(llama-llava-cli    deprecation-warning.cpp)
--add_executable(llama-gemma3-cli   deprecation-warning.cpp)
--add_executable(llama-minicpmv-cli deprecation-warning.cpp)
--add_executable(llama-qwen2vl-cli  deprecation-warning.cpp)
+-# Gate CLI binaries on LLAMA_BUILD_TOOLS so that standalone library-only
+-# builds (LLAMA_BUILD_MTMD=ON with LLAMA_BUILD_TOOLS=OFF — e.g. Apple
+-# XCFramework packaging) skip the executables entirely. LLAMA_BUILD_COMMON
+-# defaults to ON in standalone builds, so we cannot rely on it for gating.
+-if (LLAMA_BUILD_TOOLS)
+-    add_executable(llama-llava-cli    deprecation-warning.cpp)
+-    add_executable(llama-gemma3-cli   deprecation-warning.cpp)
+-    add_executable(llama-minicpmv-cli deprecation-warning.cpp)
+-    add_executable(llama-qwen2vl-cli  deprecation-warning.cpp)
 -
--set(TARGET llama-mtmd-cli)
--add_executable         (${TARGET} mtmd-cli.cpp)
--set_target_properties  (${TARGET} PROPERTIES OUTPUT_NAME llama-mtmd-cli)
--if(LLAMA_TOOLS_INSTALL)
--    install(TARGETS ${TARGET} RUNTIME)
+-    set(TARGET llama-mtmd-cli)
+-    add_executable         (${TARGET} mtmd-cli.cpp)
+-    set_target_properties  (${TARGET} PROPERTIES OUTPUT_NAME llama-mtmd-cli)
+-    if(LLAMA_TOOLS_INSTALL)
+-        install(TARGETS ${TARGET} RUNTIME)
+-    endif()
+-    target_link_libraries  (${TARGET} PRIVATE llama-common mtmd Threads::Threads)
+-    target_compile_features(${TARGET} PRIVATE cxx_std_17)
+-
+-    # mtmd-debug tool
+-    add_executable(llama-mtmd-debug debug/mtmd-debug.cpp)
+-    set_target_properties(llama-mtmd-debug PROPERTIES OUTPUT_NAME llama-mtmd-debug)
+-    target_link_libraries(llama-mtmd-debug PRIVATE llama-common mtmd Threads::Threads)
+-    target_compile_features(llama-mtmd-debug PRIVATE cxx_std_17)
 -endif()
--target_link_libraries  (${TARGET} PRIVATE common mtmd Threads::Threads)
--target_compile_features(${TARGET} PRIVATE cxx_std_17)
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index aafed4950..f80fed466 100644
+index d6be6561b..479d8fdba 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -16,6 +16,7 @@
- #include <cinttypes>
- #include <memory>
- #include <filesystem>
+@@ -35,6 +35,7 @@
+ #include <random>
+ #include <utility>
+ #include <fstream>
 +#include <iostream>
  
  // fix problem with std::min and std::max
  #if defined(_WIN32)
-@@ -58,8 +59,8 @@ struct server_slot {
+@@ -316,8 +317,8 @@ struct server_slot {
  
-     // TODO: move members that belong to the task (such as `generated_text`, `has_new_line`) to task_results_state
+     // TODO: move members that belong to the task (such as `generated`, `has_new_line`) to task_results_state
      //       see https://github.com/ggml-org/llama.cpp/pull/18283#issuecomment-3710175837
 -    std::unique_ptr<const server_task> task;
 -    std::unique_ptr<const server_task> task_prev; // used for debugging
@@ -264,95 +262,51 @@ index aafed4950..f80fed466 100644
  
      // used to determine the slot that has been used the longest
      int64_t t_last_used = -1;
-@@ -546,7 +547,6 @@ public:
-         }
+@@ -1103,7 +1104,7 @@ public:
+         metrics.reset_bucket();
      }
  
 -private:
++    // LlamaLib: the members below stay public (LlamaLib reads them directly)
      // note: accessing these fields outside of this class is not thread-safe
      // use server_context methods instead
  
-@@ -615,7 +615,6 @@ private:
-         }
-         sleeping = new_state;
-     }
--
-     // load the model and initialize llama_context
-     // this may also be called to resume from sleeping state
-     bool load_model(const common_params & params) {
-@@ -635,6 +634,11 @@ private:
-             return false;
-         }
- 
-+        if (ctx == nullptr) {
-+            SRV_ERR("ctx is null, '%s'\n", "");
-+            return false;
-+        }
-+
-         vocab = llama_model_get_vocab(model);
- 
-         n_ctx = llama_n_ctx(ctx);
-@@ -1171,7 +1175,7 @@ private:
-             slot.smpl.reset();
-         }
+@@ -2095,7 +2096,7 @@ private:
+         // the per-request limit takes priority over the global one
+         slot.n_predict_max = task.params.n_predict != -1 ? task.params.n_predict : params_base.n_predict;
  
 -        slot.task = std::make_unique<const server_task>(std::move(task));
 +        slot.task = std::make_unique<server_task>(std::move(task));
  
-         slot.state = slot.task->is_child()
-             ? SLOT_STATE_WAIT_OTHER // wait for the parent to process prompt
+         if (slot.task->type == SERVER_TASK_TYPE_TTS) {
+             slot.state = SLOT_STATE_PROCESSING_PROMPT;
 diff --git a/tools/server/server-http.cpp b/tools/server/server-http.cpp
-index 129022a71..e2d39e2bd 100644
+index 41bf26a4b..e45ca7316 100644
 --- a/tools/server/server-http.cpp
 +++ b/tools/server/server-http.cpp
-@@ -16,6 +16,30 @@
- // HTTP implementation using cpp-httplib
- //
- 
-+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
-+EVP_PKEY *load_key(const std::string &key_str)
-+{
-+    BIO *bio = BIO_new_mem_buf(key_str.data(), (int)key_str.size());
-+    if (!bio)
-+        return NULL;
-+    EVP_PKEY *key = PEM_read_bio_PrivateKey(bio, NULL, 0, NULL);
-+    BIO_free(bio);
-+    return key;
-+}
-+
-+X509 *load_cert(const std::string &cert_str)
-+{
-+    BIO *bio = BIO_new_mem_buf(cert_str.data(), (int)cert_str.size());
-+    if (!bio)
-+        return NULL;
-+    X509 *cert = (cert_str[0] == '-')
-+                     ? PEM_read_bio_X509(bio, NULL, NULL, NULL)
-+                     : d2i_X509_bio(bio, NULL);
-+    BIO_free(bio);
-+    return cert;
-+}
-+#endif
-+
- class server_http_context::Impl {
- public:
-     std::unique_ptr<httplib::Server> srv;
-@@ -60,6 +84,10 @@ bool server_http_context::init(const common_params & params) {
-         srv.reset(
-             new httplib::SSLServer(params.ssl_file_cert.c_str(), params.ssl_file_key.c_str())
+@@ -252,6 +252,16 @@ bool server_http_context::init_listener(const common_params & params) {
+             params.ssl_file_cert.c_str(), params.ssl_file_key.c_str()
          );
+         is_ssl = true;
 +    } else if (params.ssl_key != "" && params.ssl_cert != "") {
-+        LOG_INF("Running with SSL\n");
-+        srv.reset(
-+            new httplib::SSLServer(load_cert(params.ssl_cert), load_key(params.ssl_key)));
++        SRV_TRC("%s", "running with SSL (in-memory key and cert)\n");
++        // LlamaLib: key and certificate passed in memory (PEM) instead of file paths
++        httplib::SSLServer::PemMemory pem{};
++        pem.cert_pem     = params.ssl_cert.data();
++        pem.cert_pem_len = params.ssl_cert.size();
++        pem.key_pem      = params.ssl_key.data();
++        pem.key_pem_len  = params.ssl_key.size();
++        srv = std::make_unique<httplib::SSLServer>(pem);
++        is_ssl = true;
      } else {
-         LOG_INF("Running without SSL\n");
-         srv.reset(new httplib::Server());
+         SRV_TRC("%s", "running without SSL\n");
+         srv = std::make_unique<httplib::Server>();
 diff --git a/tools/server/server-queue.h b/tools/server/server-queue.h
-index 164f09b19..1fc9ba027 100644
+index c788b8045..2fb75b81a 100644
 --- a/tools/server/server-queue.h
 +++ b/tools/server/server-queue.h
-@@ -102,6 +102,9 @@ public:
-         callback_sleeping_state = std::move(callback);
+@@ -141,6 +141,9 @@ public:
+         callback_sleeping_state.push_back(std::move(callback));
      }
  
 +    bool is_empty() { return queue_tasks.empty(); }
@@ -360,17 +314,4 @@ index 164f09b19..1fc9ba027 100644
 +
  private:
      void cleanup_pending_task(int id_target);
- };
-diff --git a/tools/server/server.cpp b/tools/server/server.cpp
-index fab0bb587..0e6eaa31f 100644
---- a/tools/server/server.cpp
-+++ b/tools/server/server.cpp
-@@ -67,7 +67,7 @@ static server_http_context::handler_t ex_wrapper(server_http_context::handler_t
-     };
- }
  
--int main(int argc, char ** argv) {
-+int main_server(int argc, char ** argv) {
-     std::setlocale(LC_NUMERIC, "C");
- 
-     // own arguments required by this example

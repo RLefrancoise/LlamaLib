@@ -218,9 +218,15 @@ void LLMService::init(int argc, char **argv)
             params->kv_unified = true;
         }
 
+        // size the KV pool from --kv-unified-per-slot, unless the context size was given (as server_prepare_params does)
+        if (params->kv_unified_per_slot > 0 && params->n_ctx == 0 && (uint32_t) params->fit_params_min_ctx != UINT32_MAX) {
+            params->n_ctx = params->n_parallel * params->kv_unified_per_slot;
+        }
+
         // for consistency between server router mode and single-model mode, we set the same model name as alias
-        if (params->model_alias.empty() && !params->model.name.empty()) {
-            params->model_alias.insert(params->model.name);
+        const std::string model_name = params->model.get_name();
+        if (params->model_alias.empty() && !model_name.empty()) {
+            params->model_alias.insert(model_name);
         }
 
         common_init();
@@ -247,10 +253,7 @@ void LLMService::init(int argc, char **argv)
         // params->chat_template = detect_chat_template();
         // LOG_INF("chat_template: %s\n", params->chat_template.c_str());
 
-        ctx_server->impl->queue_tasks.on_new_task([this](server_task && task)
-                                            { this->ctx_server->impl->process_single_task(std::move(task)); });
-        ctx_server->impl->queue_tasks.on_update_slots([this]()
-                                                { this->ctx_server->impl->update_slots(); });
+        // note: the task queue callbacks are registered by server_context_impl::init(), called by load_model()
     }
     catch (...)
     {
@@ -303,6 +306,7 @@ void release_slot(server_slot &slot)
     {
         slot.i_batch = -1;
         slot.task->params.n_predict = 0;
+        slot.n_predict_max = 0; // the limit the slot checks (copied from the task when it started)
         slot.stop = STOP_TYPE_LIMIT;
         slot.has_next_token = false;
     }
@@ -325,7 +329,7 @@ int LLMService::get_slot_context_size()
 {
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return -1;
-    return ctx_server->impl->get_slot_n_ctx();
+    return ctx_server->impl->n_ctx_slot();
 }
 
 // wrapper function that handles exceptions and logs errors
@@ -423,7 +427,7 @@ void LLMService::stop_server()
     std::lock_guard<std::mutex> lock(start_stop_mutex);
     LLAMALIB_INF("stopping server\n");
     ctx_http->stop();
-    if (ctx_http->thread.joinable()) ctx_http->thread.join();
+    ctx_http->join();
     server_stopped = true;
     server_stopped_cv.notify_all();
     LLAMALIB_INF("stopped server\n");
@@ -532,7 +536,7 @@ std::string LLMService::encapsulate_route(const json &body, server_http_context:
 
     try
     {
-        server_http_req req{ {}, {}, "", "", body.dump(), always_false };
+        server_http_req req{ {}, {}, "", "", body.dump(), {}, always_false };
         return route_handler(req)->data;
     }
     catch (...)
@@ -547,11 +551,14 @@ std::string LLMService::apply_template_json(const json &body)
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return "";
     std::vector<raw_buffer> files; // dummy, unused
+    common_chat_session session;   // dummy, unused
     json copy = body;
     json data = oaicompat_chat_params_parse(
+        ctx_server->impl->vocab,
         copy,
         ctx_server->impl->chat_params,
-        files);
+        files,
+        session);
     return safe_json_to_str({{"prompt", std::move(data.at("prompt"))}});
 }
 
@@ -591,7 +598,7 @@ std::string LLMService::completion_json(const json &data_in, CharArrayFn callbac
         json data = data_in;
         data["stream"] = stream;
 
-        server_http_req req{ {}, {}, "", "", data.dump(), always_false };
+        server_http_req req{ {}, {}, "", "", data.dump(), {}, always_false };
         auto result = routes->post_completions(req);
         if (result->status != 200)
         {
@@ -712,7 +719,7 @@ std::unique_ptr<server_http_res> LLMService::get_props(){
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return nullptr;
 
-    server_http_req req{ {}, {}, "", "", "", always_false };
+    server_http_req req{ {}, {}, "", "", "", {}, always_false };
     auto result = routes->get_props(req);
 
     json data = json::parse(result->data);

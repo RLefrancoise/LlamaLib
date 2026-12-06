@@ -1,0 +1,137 @@
+name: Build check (Windows + Android)
+
+# Quick compile check of the targets Navi uses, while upgrading llama.cpp.
+# The full release build (every platform) stays in build_library.yaml, triggered by a v* tag.
+
+on:
+  push:
+    branches:
+      - 'llama.cpp-*'
+  workflow_dispatch:
+
+jobs:
+  windows-build:
+    runs-on: windows-2022
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: win-x64_avx2
+
+    steps:
+        - id: checkout
+          name: Clone
+          uses: actions/checkout@v4
+          with:
+            submodules: recursive
+
+        - id: preparation
+          name: Preparation
+          run: |
+            mkdir -p build/libs
+            echo "CMAKE_VARS=-DARCHITECTURE=${{ matrix.arch }} -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${{ github.workspace }}/build/libs -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${{ github.workspace }}/build/libs -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${{ github.workspace }}/build/libs" >> $GITHUB_ENV
+          shell: bash
+
+        - id: cpu-cores
+          name: Get number of CPU cores
+          uses: SimenB/github-actions-cpu-cores@v2
+
+        - id: cmake_build
+          name: Build
+          run: |
+            cd build
+            cmake .. ${{ env.CMAKE_VARS }}
+            cmake --build . --config Release -j ${{ steps.cpu-cores.outputs.count }}
+
+        - id: test_build
+          name: Test
+          run: |
+            ./tests/download_test_models.sh
+            cd build
+            ./libs/Release/llamalib_tests.exe
+            ./libs/Release/llamalib_tests_runtime.exe
+          shell: bash
+
+        - id: pack_artifacts
+          name: Pack artifacts
+          run: |
+            mkdir -p artifacts
+            mv build/libs/Release/*llamalib* artifacts/ 2>/dev/null || true
+            mv build/libs/Release/*.dll artifacts/ 2>/dev/null || true
+            rm -f artifacts/*llamalib_tests* artifacts/*exp artifacts/*server*lib 2>/dev/null || true
+            cd artifacts
+            7z a ../${{ matrix.arch }}.zip *
+          shell: bash
+
+        - id: upload_llamalib
+          name: Upload Artifacts
+          uses: actions/upload-artifact@v4
+          with:
+            name: ${{ matrix.arch }}.zip
+            path: ${{ matrix.arch }}.zip
+
+  android-build:
+    runs-on: ubuntu-22.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: android-arm64
+            ABI: arm64-v8a
+
+    steps:
+        - id: setup_libs_linux
+          name: Dependencies
+          run: |
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake zip libssl-dev git libcurl4-openssl-dev curl libgomp1
+
+        - id: checkout
+          name: Clone
+          uses: actions/checkout@v4
+          with:
+            submodules: recursive
+
+        - id: preparation
+          name: Preparation
+          run: |
+            mkdir -p build/libs
+            echo "CMAKE_VARS=-DARCHITECTURE=${{ matrix.arch }} -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${{ github.workspace }}/build/libs -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${{ github.workspace }}/build/libs -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${{ github.workspace }}/build/libs" >> $GITHUB_ENV
+          shell: bash
+
+        - id: cpu-cores
+          name: Get number of CPU cores
+          uses: SimenB/github-actions-cpu-cores@v2
+
+        - id: build_openssl
+          name: Build OpenSSL
+          run: |
+            .github/scripts/build_openssl.sh ${{ matrix.arch }}
+
+        - id: cmake_build_android
+          name: Build
+          run: |
+            export LD_LIBRARY_PATH=""
+            export NDK=`ls -d /usr/local/lib/android/sdk/ndk/27.*`
+            cd build
+            cmake .. -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_PLATFORM=android-23 -DANDROID_ABI=${{ matrix.ABI }} ${{ env.CMAKE_VARS }}
+            cmake --build . --config Release -j ${{ steps.cpu-cores.outputs.count }}
+
+        - id: pack_artifacts
+          name: Pack artifacts
+          run: |
+            mkdir -p artifacts
+            mv build/libs/*llamalib* artifacts/ 2>/dev/null || true
+            mv build/libs/*.so* artifacts/ 2>/dev/null || true
+            cd artifacts
+            zip ../${{ matrix.arch }}.zip *
+          shell: bash
+
+        - id: upload_llamalib
+          name: Upload Artifacts
+          uses: actions/upload-artifact@v4
+          with:
+            name: ${{ matrix.arch }}.zip
+            path: ${{ matrix.arch }}.zip

@@ -115,26 +115,17 @@ endif()
 file(COPY ${LLAMA_CPP_ROOT}/vendor/nlohmann/json.hpp DESTINATION ${CMAKE_SOURCE_DIR}/include)
 file(COPY ${LLAMA_CPP_ROOT}/vendor/cpp-httplib/httplib.h DESTINATION ${CMAKE_SOURCE_DIR}/include)
 
-set(PUBLIC_ASSETS
-    index.html.gz
-    loading.html
-)
-
-# generate files needed by llama.cpp
-foreach(asset ${PUBLIC_ASSETS})
-    set(input "${LLAMA_CPP_ROOT}/tools/server/public/${asset}")
-    set(output "${LLAMA_CPP_ROOT}/tools/server/${asset}.hpp")
-    list(APPEND GENERATED_HEADERS ${output})
-
-    add_custom_command(
-        DEPENDS "${input}"
-        OUTPUT "${output}"
-        COMMAND "${CMAKE_COMMAND}" "-DINPUT=${input}" "-DOUTPUT=${output}" -P "${LLAMA_CPP_ROOT}/scripts/xxd.cmake"
-    )
-    set_source_files_properties(${output} PROPERTIES GENERATED TRUE)
-endforeach()
-
-add_custom_target(generate_assets ALL DEPENDS ${GENERATED_HEADERS})
+# LlamaLib embeds no web UI: generate llama.cpp's ui.h/ui.cpp (used by server-http.cpp) with an empty
+# asset table, instead of building the UI with npm or downloading it from Hugging Face.
+set(N_ASSETS 0)
+set(ASSET_ARRAYS "")
+set(ASSET_TABLE "")
+set(USE_GZIP "false")
+set(LLAMALIB_UI_DIR ${CMAKE_CURRENT_BINARY_DIR}/llama-ui)
+configure_file(${LLAMA_CPP_ROOT}/ui/apps/chat/ui.h.in   ${LLAMALIB_UI_DIR}/ui.h   @ONLY)
+configure_file(${LLAMA_CPP_ROOT}/ui/apps/chat/ui.cpp.in ${LLAMALIB_UI_DIR}/ui.cpp @ONLY)
+add_library(llamalib_ui STATIC ${LLAMALIB_UI_DIR}/ui.cpp)
+target_include_directories(llamalib_ui PUBLIC ${LLAMALIB_UI_DIR})
 
 ################################################ BUILD ################################################
 
@@ -152,7 +143,7 @@ add_subdirectory("llama.cpp/tools/mtmd")
 set_property(DIRECTORY llama.cpp PROPERTY CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
 
 if (NOT WIN32)
-    foreach (target common ggml-base ggml-cpu ggml-amx ggml-blas ggml-cann ggml-cuda ggml-hip ggml-kompute ggml-metal ggml-musa ggml-rpc ggml-sycl ggml-vulkan ggml llama)
+    foreach (target llama-common ggml-base ggml-cpu ggml-amx ggml-blas ggml-cann ggml-cuda ggml-hip ggml-kompute ggml-metal ggml-musa ggml-rpc ggml-sycl ggml-vulkan ggml llama)
         if (TARGET ${target})
             set_target_properties(${target} PROPERTIES COMPILE_FLAGS ${STATIC_FLAGS})
             target_compile_options(${target} PRIVATE -Wno-return-type -Wno-sometimes-uninitialized)
@@ -162,7 +153,7 @@ if (NOT WIN32)
 endif()
 
 if(ARCHITECTURE MATCHES "tinyblas")
-    foreach (target common ggml-cuda ggml-hip ggml-musa)
+    foreach (target llama-common ggml-cuda ggml-hip ggml-musa)
         if (TARGET ${target})
             target_compile_definitions(${target} PUBLIC GGML_USE_TINYBLAS GGML_CUDA_NO_FA GGML_CUDA_NO_IQUANTS)
         endif()
