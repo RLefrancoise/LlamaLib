@@ -390,6 +390,11 @@ void LLMService::start_server(const std::string &host, int port, const std::stri
 
         std::lock_guard<std::mutex> lock(start_stop_mutex);
 
+        // a server_http_context can only be initialized once (init() adds a listener at each call),
+        // so the server can be started again after stop_server(): use a fresh one at each start
+        delete ctx_http; // its destructor stops and joins the previous server, if any
+        ctx_http = new server_http_context();
+
         if (!ctx_http->init(*params)) {
             throw std::runtime_error("Failed to initialize HTTP server!");
         }
