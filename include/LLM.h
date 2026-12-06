@@ -61,7 +61,7 @@ class UNDREAMAI_API LLM
 public:
     int32_t n_keep = 0;       ///< Number of tokens to keep from the beginning of the context
     std::string grammar = ""; ///< Grammar specification in GBNF format or JSON schema
-    json completion_params;   ///< JSON object containing completion parameters
+    llamalib_json completion_params;   ///< JSON object containing completion parameters
 
     /// @brief Virtual destructor
     virtual ~LLM() = default;
@@ -74,7 +74,7 @@ public:
     /// @brief Tokenize input (override)
     /// @param data JSON object containing text to tokenize
     /// @return JSON string with token data
-    virtual std::string tokenize_json(const json &data) = 0;
+    virtual std::string tokenize_json(const llamalib_json &data) = 0;
 
     /// @brief Convert tokens to text
     /// @param tokens Vector of token IDs to convert
@@ -85,7 +85,7 @@ public:
     /// @param data JSON object containing token IDs
     /// @return JSON string containing detokenized text
     /// @details Pure virtual method for converting token sequences back to text
-    virtual std::string detokenize_json(const json &data) = 0;
+    virtual std::string detokenize_json(const llamalib_json &data) = 0;
 
     /// @brief Generate embeddings
     /// @param query Text string to embed
@@ -96,13 +96,13 @@ public:
     /// @param data JSON object containing embedding request
     /// @return JSON string with embedding data
     /// @details Protected method used internally for server-based embedding generation
-    virtual std::string embeddings_json(const json &data) = 0;
+    virtual std::string embeddings_json(const llamalib_json &data) = 0;
 
     /// @brief Set completion parameters
     /// @param completion_params_ JSON object containing completion parameters
     /// @details Parameters may include temperature, n_predict, etc.,
     //  See https://github.com/ggml-org/llama.cpp/tree/master/tools/server#post-completion-given-a-prompt-it-returns-the-predicted-completion for the different parameters
-    virtual void set_completion_params(json completion_params_) { completion_params = completion_params_; }
+    virtual void set_completion_params(llamalib_json completion_params_) { completion_params = completion_params_; }
 
     /// @brief Get current completion parameters
     /// @return JSON string of current completion parameters
@@ -122,7 +122,7 @@ public:
     /// @param callbackWithJSON Whether callback receives JSON or plain text
     /// @return JSON string containing generated completion text or JSON response
     /// @details Pure virtual method for text generation with optional streaming
-    virtual std::string completion_json(const json &data, CharArrayFn callback, bool callbackWithJSON) = 0;
+    virtual std::string completion_json(const llamalib_json &data, CharArrayFn callback, bool callbackWithJSON) = 0;
 
     /// @brief Set grammar for constrained generation
     /// @param grammar_ Grammar specification in GBNF format or JSON schema
@@ -136,13 +136,13 @@ public:
     /// @brief Apply template to messages
     /// @param messages JSON array of chat messages
     /// @return Formatted chat string
-    virtual std::string apply_template(const json &messages);
+    virtual std::string apply_template(const llamalib_json &messages);
 
     /// @brief Apply a chat template to message data
     /// @param data JSON object containing messages to format
     /// @return Formatted string with template applied
     /// @details Pure virtual method for applying chat templates to conversation data
-    virtual std::string apply_template_json(const json &data) = 0;
+    virtual std::string apply_template_json(const llamalib_json &data) = 0;
 
     /// @brief Check if command line arguments specify GPU layers
     /// @param command Command line string to analyze
@@ -166,53 +166,53 @@ protected:
     /// @brief Build JSON for template application
     /// @param messages JSON array of chat messages
     /// @return JSON object ready for apply_template_json
-    virtual json build_apply_template_json(const json &messages);
+    virtual llamalib_json build_apply_template_json(const llamalib_json &messages);
 
     /// @brief Parse template application result
     /// @param result JSON response from apply_template_json
     /// @return Formatted chat string
-    virtual std::string parse_apply_template_json(const json &result);
+    virtual std::string parse_apply_template_json(const llamalib_json &result);
 
     /// @brief Build JSON for tokenization
     /// @param query Text string to tokenize
     /// @return JSON object ready for tokenize_json
-    virtual json build_tokenize_json(const std::string &query);
+    virtual llamalib_json build_tokenize_json(const std::string &query);
 
     /// @brief Parse tokenization result
     /// @param result JSON response from tokenize_json
     /// @return Vector of token IDs
-    virtual std::vector<int> parse_tokenize_json(const json &result);
+    virtual std::vector<int> parse_tokenize_json(const llamalib_json &result);
 
     /// @brief Build JSON for detokenization
     /// @param tokens Vector of token IDs to convert
     /// @return JSON object ready for detokenize_json
-    virtual json build_detokenize_json(const std::vector<int32_t> &tokens);
+    virtual llamalib_json build_detokenize_json(const std::vector<int32_t> &tokens);
 
     /// @brief Parse detokenization result
     /// @param result JSON response from detokenize_json
     /// @return Detokenized text string
-    virtual std::string parse_detokenize_json(const json &result);
+    virtual std::string parse_detokenize_json(const llamalib_json &result);
 
     /// @brief Build JSON for embeddings generation
     /// @param query Text string to embed
     /// @return JSON object ready for embeddings_json
-    virtual json build_embeddings_json(const std::string &query);
+    virtual llamalib_json build_embeddings_json(const std::string &query);
 
     /// @brief Parse embeddings result
     /// @param result JSON response from embeddings_json
     /// @return Vector of embedding values
-    virtual std::vector<float> parse_embeddings_json(const json &result);
+    virtual std::vector<float> parse_embeddings_json(const llamalib_json &result);
 
     /// @brief Build JSON for completion generation
     /// @param prompt Input text prompt
     /// @param id_slot Slot ID for the request (-1 for auto)
     /// @return JSON object ready for completion_json
-    virtual json build_completion_json(const std::string &prompt, int id_slot = -1);
+    virtual llamalib_json build_completion_json(const std::string &prompt, int id_slot = -1);
 
     /// @brief Parse completion result
     /// @param result JSON response from completion_json
     /// @return Generated completion text
-    virtual std::string parse_completion_json(const json &result);
+    virtual std::string parse_completion_json(const llamalib_json &result);
 };
 
 /// @brief Abstract class for local LLM operations with slot management
@@ -249,7 +249,7 @@ public:
     /// @param data JSON object with slot operation
     /// @return JSON response string
     /// @details Protected method used internally for server-based slot management
-    virtual std::string slot_json(const json &data) = 0;
+    virtual std::string slot_json(const llamalib_json &data) = 0;
 
 protected:
     /// @brief Perform slot operation
@@ -264,12 +264,12 @@ protected:
     /// @param action Action to perform ("save" or "restore")
     /// @param filepath Path to save/load slot state
     /// @return JSON object ready for slot_json
-    virtual json build_slot_json(int id_slot, const std::string &action, const std::string &filepath);
+    virtual llamalib_json build_slot_json(int id_slot, const std::string &action, const std::string &filepath);
 
     /// @brief Parse slot operation result
     /// @param result JSON response from slot_json
     /// @return Operation result string
-    virtual std::string parse_slot_json(const json &result);
+    virtual std::string parse_slot_json(const llamalib_json &result);
 };
 
 /// @brief Abstract class for LLM service providers
@@ -290,7 +290,7 @@ public:
     /// @param data JSON object with LoRA configuration
     /// @return JSON response string
     /// @details Protected method used internally for server-based LoRA configuration
-    virtual std::string lora_weight_json(const json &data) = 0;
+    virtual std::string lora_weight_json(const llamalib_json &data) = 0;
 
     /// @brief List available LoRA adapters
     /// @return Vector of available LoRA adapters with paths
@@ -359,22 +359,22 @@ protected:
     /// @brief Parse LoRA weight configuration result
     /// @param result JSON response from lora_weight_json
     /// @return true if configuration was successful, false otherwise
-    virtual bool parse_lora_weight_json(const json &result);
+    virtual bool parse_lora_weight_json(const llamalib_json &result);
 
     /// @brief Build JSON for LoRA weight configuration
     /// @param loras Vector of LoRA adapters with their scales
     /// @return JSON object ready for lora_weight_json
-    virtual json build_lora_weight_json(const std::vector<LoraIdScale> &loras);
+    virtual llamalib_json build_lora_weight_json(const std::vector<LoraIdScale> &loras);
 
     /// @brief Parse LoRA list result
     /// @param result JSON response from lora_list_json
     /// @return Vector of available LoRA adapters with paths
-    virtual std::vector<LoraIdScalePath> parse_lora_list_json(const json &result);
+    virtual std::vector<LoraIdScalePath> parse_lora_list_json(const llamalib_json &result);
 
     /// @brief Build JSON for LoRA list result
     /// @param loras Vector of LoRA adapters with their scales and paths
     /// @return JSON object ready for lora_list_json
-    virtual json build_lora_list_json(const std::vector<LoraIdScalePath> &loras);
+    virtual llamalib_json build_lora_list_json(const std::vector<LoraIdScalePath> &loras);
 };
 
 /// @brief Registry for managing LLM provider instances

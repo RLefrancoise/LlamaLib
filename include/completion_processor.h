@@ -24,7 +24,7 @@ public:
     /**
      * @brief Build the final concatenated JSON result
      */
-    json build_concatenated_json() const;
+    llamalib_json build_concatenated_json() const;
 
     /**
      * @brief Get the concatenated content string
@@ -49,7 +49,7 @@ public:
     /**
      * @brief Get the error JSON if any
      */
-    const json& get_error() const { return error_; }
+    const llamalib_json& get_error() const { return error_; }
 
     /**
      * @brief Check if response is complete
@@ -75,12 +75,12 @@ public:
     void reset();
 
 private:
-    void accumulate_result(const json& item);
+    void accumulate_result(const llamalib_json& item);
 
     std::string concatenated_content_;
     std::vector<int> concatenated_tokens_;
-    json last_chunk_ = json::object();
-    json error_ = json::object();
+    llamalib_json last_chunk_ = llamalib_json::object();
+    llamalib_json error_ = llamalib_json::object();
     bool has_error_ = false;
     bool is_complete_ = false;
     size_t chunk_count_ = 0;

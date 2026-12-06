@@ -29,9 +29,9 @@ struct UNDREAMAI_API ChatMessage
     /// @brief Convert message to JSON representation
     /// @return JSON object with role and content fields
     /// @details Serializes the message for storage or transmission
-    json to_json() const
+    llamalib_json to_json() const
     {
-        return json{{"role", role}, {"content", content.empty() ? " " : content}};
+        return llamalib_json{{"role", role}, {"content", content.empty() ? " " : content}};
     }
 
     /// @brief Create message from JSON representation
@@ -39,7 +39,7 @@ struct UNDREAMAI_API ChatMessage
     /// @return ChatMessage instance created from JSON
     /// @details Deserializes a message from JSON format
     /// @throws json::exception if required fields are missing
-    static ChatMessage from_json(const json &j)
+    static ChatMessage from_json(const llamalib_json &j)
     {
         return ChatMessage(j.at("role").get<std::string>(), j.at("content").get<std::string>());
     }
@@ -95,38 +95,38 @@ public:
     /// @brief Tokenize input (override)
     /// @param data JSON object containing text to tokenize
     /// @return JSON string with token data
-    std::string tokenize_json(const json &data) override { return llm->tokenize_json(data); }
+    std::string tokenize_json(const llamalib_json &data) override { return llm->tokenize_json(data); }
 
     /// @brief Convert tokens back to text
     /// @param data JSON object containing token IDs
     /// @return JSON string containing detokenized text
     /// @details Pure virtual method for converting token sequences back to text
-    std::string detokenize_json(const json &data) override { return llm->detokenize_json(data); }
+    std::string detokenize_json(const llamalib_json &data) override { return llm->detokenize_json(data); }
 
     /// @brief Generate embeddings with HTTP response support
     /// @param data JSON object containing embedding request
     /// @return JSON string with embedding data
     /// @details Protected method used internally for server-based embedding generation
-    std::string embeddings_json(const json &data) override { return llm->embeddings_json(data); }
+    std::string embeddings_json(const llamalib_json &data) override { return llm->embeddings_json(data); }
 
     /// @brief Generate completion (delegate to wrapped LLM)
     /// @param data JSON completion request
     /// @param callback Optional streaming callback
     /// @param callbackWithJSON Whether callback uses JSON
     /// @return Generated completion
-    std::string completion_json(const json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override { return llm->completion_json(data, callback, callbackWithJSON); }
+    std::string completion_json(const llamalib_json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override { return llm->completion_json(data, callback, callbackWithJSON); }
 
     /// @brief Apply a chat template to message data
     /// @param data JSON object containing messages to format
     /// @return Formatted string with template applied
     /// @details Pure virtual method for applying chat templates to conversation data
-    std::string apply_template_json(const json &data) override { return llm->apply_template_json(data); }
+    std::string apply_template_json(const llamalib_json &data) override { return llm->apply_template_json(data); }
 
     /// @brief Manage slots with HTTP response support
     /// @param data JSON object with slot operation
     /// @return JSON response string
     /// @details Protected method used internally for server-based slot management
-    std::string slot_json(const json &data) override { return llm->slot_json(data); }
+    std::string slot_json(const llamalib_json &data) override { return llm->slot_json(data); }
 
     /// @brief Cancel request (delegate to wrapped LLM)
     /// @param data JSON cancellation request
@@ -147,7 +147,7 @@ public:
     /// @param prompt Input prompt text
     /// @return JSON object for completion request
     /// @details Override that automatically uses the agent's assigned slot
-    virtual json build_completion_json(const std::string &prompt) { return LLMLocal::build_completion_json(prompt, this->id_slot); }
+    virtual llamalib_json build_completion_json(const std::string &prompt) { return LLMLocal::build_completion_json(prompt, this->id_slot); }
 
     /// @brief Generate completion with agent's slot
     /// @param prompt Input prompt text
@@ -165,7 +165,7 @@ public:
     /// @param filepath File path for slot operation
     /// @return JSON object for slot operation
     /// @details Override that automatically uses the agent's assigned slot
-    virtual json build_slot_json(const std::string &action, const std::string &filepath) { return LLMLocal::build_slot_json(this->id_slot, action, filepath); }
+    virtual llamalib_json build_slot_json(const std::string &action, const std::string &filepath) { return LLMLocal::build_slot_json(this->id_slot, action, filepath); }
 
     /// @brief Save agent's slot state
     /// @param filepath Path to save slot state
@@ -208,12 +208,12 @@ public:
     /// @brief Set conversation history
     /// @param history_ JSON array of chat messages
     /// @details Replaces current conversation history with provided messages
-    void set_history(const json &history_) { history = history_; }
+    void set_history(const llamalib_json &history_) { history = history_; }
 
     /// @brief Get conversation history
     /// @return JSON array containing conversation history
     /// @details Returns the complete conversation history as JSON
-    json get_history() const { return history; }
+    llamalib_json get_history() const { return history; }
 
     // History management methods
 
@@ -297,13 +297,13 @@ protected:
 
     /// @brief Builds the history to send to the model including only the prompts
     /// @return JSON array: [system+summary]
-    json build_system_history() const;
+    llamalib_json build_system_history() const;
 
     /// @brief Build the full message list to send to the model
     /// @param user_prompt The current user message to append
     /// @param include_history Whether to include the chat history
     /// @return JSON array: [system+summary, ...history, user_prompt]
-    json build_working_history(const std::string &user_prompt, bool include_history=true) const;
+    llamalib_json build_working_history(const std::string &user_prompt, bool include_history=true) const;
 
     /// @brief Handle context overflow using the configured strategy before a chat call
     /// @param user_prompt The user prompt string about to be sent
@@ -328,7 +328,7 @@ private:
     std::string system_prompt = "";           ///< System prompt for conversation context
     std::string system_role = "system";       ///< Role identifier for system messages
     std::string summary = "";                 ///< Rolling summary embedded into the system message by Summarize strategy
-    json history;                             ///< Conversation history as JSON array
+    llamalib_json history;                             ///< Conversation history as JSON array
 
     // Context overflow
     ContextOverflowStrategy overflow_strategy = ContextOverflowStrategy::Truncate;

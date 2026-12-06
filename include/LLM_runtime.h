@@ -110,32 +110,32 @@ public:
     /// @brief Tokenize input (override)
     /// @param data JSON object containing text to tokenize
     /// @return JSON string with token data
-    std::string tokenize_json(const json &data) override { return ((LLMProvider *)llm)->tokenize_json(data); }
+    std::string tokenize_json(const llamalib_json &data) override { return ((LLMProvider *)llm)->tokenize_json(data); }
 
     /// @brief Convert tokens back to text
     /// @param data JSON object containing token IDs
     /// @return JSON string containing detokenized text
     /// @details Pure virtual method for converting token sequences back to text
-    std::string detokenize_json(const json &data) override { return ((LLMProvider *)llm)->detokenize_json(data); }
+    std::string detokenize_json(const llamalib_json &data) override { return ((LLMProvider *)llm)->detokenize_json(data); }
 
     /// @brief Generate embeddings with HTTP response support
     /// @param data JSON object containing embedding request
     /// @return JSON string with embedding data
     /// @details Protected method used internally for server-based embedding generation
-    std::string embeddings_json(const json &data) override { return ((LLMProvider *)llm)->embeddings_json(data); }
+    std::string embeddings_json(const llamalib_json &data) override { return ((LLMProvider *)llm)->embeddings_json(data); }
 
     /// @brief Generate completion (override - delegates to loaded library)
     /// @param data JSON completion request
     /// @param callback Optional streaming callback
     /// @param callbackWithJSON Whether callback uses JSON
     /// @return Generated completion
-    std::string completion_json(const json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override { return ((LLMProvider *)llm)->completion_json(data, callback, callbackWithJSON); }
+    std::string completion_json(const llamalib_json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override { return ((LLMProvider *)llm)->completion_json(data, callback, callbackWithJSON); }
 
     /// @brief Apply a chat template to message data
     /// @param data JSON object containing messages to format
     /// @return Formatted string with template applied
     /// @details Pure virtual method for applying chat templates to conversation data
-    std::string apply_template_json(const json &data) override { return ((LLMProvider *)llm)->apply_template_json(data); }
+    std::string apply_template_json(const llamalib_json &data) override { return ((LLMProvider *)llm)->apply_template_json(data); }
 
     /// @brief Cancel request (override - delegates to loaded library)
     /// @param data JSON cancellation request
@@ -145,7 +145,7 @@ public:
     /// @param data JSON object with LoRA configuration
     /// @return JSON response string
     /// @details Protected method used internally for server-based LoRA configuration
-    std::string lora_weight_json(const json &data) override { return ((LLMProvider *)llm)->lora_weight_json(data); };
+    std::string lora_weight_json(const llamalib_json &data) override { return ((LLMProvider *)llm)->lora_weight_json(data); };
 
     /// @brief List available LoRA adapters
     /// @return JSON string containing list of available LoRA adapters
@@ -155,7 +155,7 @@ public:
     /// @param data JSON object with slot operation
     /// @return JSON response string
     /// @details Protected method used internally for server-based slot management
-    std::string slot_json(const json &data) override { return ((LLMProvider *)llm)->slot_json(data); }
+    std::string slot_json(const llamalib_json &data) override { return ((LLMProvider *)llm)->slot_json(data); }
 
     /// @brief Start HTTP server (override - delegates to loaded library)
     /// @param host Host address (default: "0.0.0.0")

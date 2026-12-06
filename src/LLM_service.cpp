@@ -1,3 +1,5 @@
+// llama.cpp's server code defines `json` as its own common_json: LlamaLib's nlohmann json is llamalib_json here
+#define LLAMALIB_NO_JSON_ALIAS
 #include "LLM_service.h"
 
 #include "arg.h"
@@ -19,7 +21,7 @@ LLMService::LLMService(const std::string &model_path, int num_slots, int num_thr
     init(LLM::LLM_args_to_command(model_path, num_slots, num_threads, num_GPU_layers, flash_attention, context_size, batch_size, embedding_only, lora_paths));
 }
 
-LLMService *LLMService::from_params(const json &params_json)
+LLMService *LLMService::from_params(const llamalib_json &params_json)
 {
     std::vector<char *> argv = LLMService::jsonToArguments(params_json);
     LLMService *llmService = new LLMService();
@@ -55,7 +57,7 @@ LLMService::~LLMService()
     }
 }
 
-std::vector<char *> LLMService::jsonToArguments(const json &params_json)
+std::vector<char *> LLMService::jsonToArguments(const llamalib_json &params_json)
 {
     common_params default_params;
     common_params_context ctx = common_params_parser_init(default_params, LLAMA_EXAMPLE_SERVER);
@@ -196,7 +198,7 @@ void LLMService::init(int argc, char **argv)
 
         params = new common_params();
         params->port = 0;
-        params->verbosity = common_log_verbosity_thold;
+        params->verbosity = common_log_get_verbosity_thold();
         if (!common_params_parse(argc, argv, *params, LLAMA_EXAMPLE_SERVER))
         {
             throw std::runtime_error("Invalid parameters!");
@@ -344,6 +346,10 @@ static server_http_context::handler_t ex_wrapper(server_http_context::handler_t 
             // treat invalid_argument as invalid request (400)
             error = ERROR_TYPE_INVALID_REQUEST;
             message = e.what();
+        } catch (const common_json_error & e) {
+            // JSON parse and type errors are invalid requests (400)
+            error = ERROR_TYPE_INVALID_REQUEST;
+            message = e.what();
         } catch (const std::exception & e) {
             // treat other exceptions as server error (500)
             error = ERROR_TYPE_SERVER;
@@ -375,7 +381,7 @@ void LLMService::start_server(const std::string &host, int port, const std::stri
 
     try
     {
-        params->hostname = host.empty() ? "0.0.0.0" : host;
+        params->hostnames = { host.empty() ? "0.0.0.0" : host };
         if (port >= 0)
             params->port = port;
         params->api_keys.clear();
@@ -529,7 +535,7 @@ void LLMService::set_SSL(const std::string &SSL_cert_str, const std::string &SSL
     params->ssl_key = SSL_key_str;
 }
 
-std::string LLMService::encapsulate_route(const json &body, server_http_context::handler_t route_handler)
+std::string LLMService::encapsulate_route(const llamalib_json &body, server_http_context::handler_t route_handler)
 {
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return "";
@@ -546,13 +552,13 @@ std::string LLMService::encapsulate_route(const json &body, server_http_context:
     return "";
 }
 
-std::string LLMService::apply_template_json(const json &body)
+std::string LLMService::apply_template_json(const llamalib_json &body)
 {
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return "";
     std::vector<raw_buffer> files; // dummy, unused
     common_chat_session session;   // dummy, unused
-    json copy = body;
+    json copy = json::parse(body.dump());
     json data = oaicompat_chat_params_parse(
         ctx_server->impl->vocab,
         copy,
@@ -562,22 +568,22 @@ std::string LLMService::apply_template_json(const json &body)
     return safe_json_to_str({{"prompt", std::move(data.at("prompt"))}});
 }
 
-std::string LLMService::tokenize_json(const json &body)
+std::string LLMService::tokenize_json(const llamalib_json &body)
 {
     return encapsulate_route(body, routes->post_tokenize);
 }
 
-std::string LLMService::detokenize_json(const json &body)
+std::string LLMService::detokenize_json(const llamalib_json &body)
 {
     return encapsulate_route(body, routes->post_detokenize);
 }
 
-std::string LLMService::embeddings_json(const json &body)
+std::string LLMService::embeddings_json(const llamalib_json &body)
 {
     return encapsulate_route(body, routes->post_embeddings);
 };
 
-std::string LLMService::lora_weight_json(const json &body)
+std::string LLMService::lora_weight_json(const llamalib_json &body)
 {
     return safe_json_to_str(encapsulate_route(body, routes->post_lora_adapters));
 };
@@ -587,15 +593,17 @@ std::string LLMService::lora_list_json()
     return encapsulate_route({}, routes->get_lora_adapters);
 }
 
-std::string LLMService::completion_json(const json &data_in, CharArrayFn callback, bool callbackWithJSON)
+std::string LLMService::completion_json(const llamalib_json &data_in, CharArrayFn callback, bool callbackWithJSON)
 {
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return "";
     
     try
     {
-        bool stream = json_value(data_in, "stream", callback != nullptr);
-        json data = data_in;
+        bool stream = callback != nullptr;
+        if (data_in.contains("stream") && data_in["stream"].is_boolean())
+            stream = data_in["stream"].get<bool>();
+        llamalib_json data = data_in;
         data["stream"] = stream;
 
         server_http_req req{ {}, {}, "", "", data.dump(), {}, always_false };
@@ -629,7 +637,7 @@ std::string LLMService::completion_json(const json &data_in, CharArrayFn callbac
     return "";
 }
 
-std::string LLMService::slot_json(const json &data)
+std::string LLMService::slot_json(const llamalib_json &data)
 {
     if (get_status_code() < 0 || setjmp(get_jump_point()) != 0)
         return "";
@@ -637,7 +645,7 @@ std::string LLMService::slot_json(const json &data)
     try
     {
         server_task_type task_type;
-        std::string action = data.at("action");
+        std::string action = data.at("action").get<std::string>();
         if (action == "save")
         {
             task_type = SERVER_TASK_TYPE_SLOT_SAVE;
@@ -655,7 +663,7 @@ std::string LLMService::slot_json(const json &data)
             throw std::runtime_error("Invalid action" + action);
         }
 
-        int id_slot = json_value(data, "id_slot", 0);
+        int id_slot = data.contains("id_slot") && data["id_slot"].is_number_integer() ? data["id_slot"].get<int>() : 0;
 
         server_task task(task_type);
         task.id = ctx_server->impl->queue_tasks.get_new_id();
@@ -663,7 +671,7 @@ std::string LLMService::slot_json(const json &data)
 
         if (action == "save" || action == "restore")
         {
-            std::string filepath = data.at("filepath");
+            std::string filepath = data.at("filepath").get<std::string>();
             task.slot_action.filename = filepath.substr(filepath.find_last_of("/\\") + 1);
             task.slot_action.filepath = filepath;
         }
@@ -730,11 +738,11 @@ std::unique_ptr<server_http_res> LLMService::get_props(){
     }
     catch (...){}
 
-    result->data = safe_json_to_str(json {
-        { "default_generation_settings", {
-            { "n_ctx", n_ctx }
-        }}
-    });
+    json settings = json::object();
+    settings["n_ctx"] = n_ctx;
+    json props = json::object();
+    props["default_generation_settings"] = settings;
+    result->data = safe_json_to_str(props);
     return result;
 };
 
@@ -776,10 +784,10 @@ LLMService *LLMService_From_Command(const char *params_string_arr)
     std::string params_string(params_string_arr);
     try
     {
-        json j = json::parse(params_string);
+        llamalib_json j = llamalib_json::parse(params_string);
         llmService = LLMService::from_params(j);
     }
-    catch (const json::parse_error &)
+    catch (const llamalib_json::parse_error &)
     {
         llmService = LLMService::from_command(params_string);
     }

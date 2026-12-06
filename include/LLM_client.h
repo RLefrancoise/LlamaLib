@@ -64,38 +64,38 @@ public:
     /// @brief Tokenize input (override)
     /// @param data JSON object containing text to tokenize
     /// @return JSON string with token data
-    std::string tokenize_json(const json &data) override;
+    std::string tokenize_json(const llamalib_json &data) override;
 
     /// @brief Convert tokens back to text
     /// @param data JSON object containing token IDs
     /// @return JSON string containing detokenized text
     /// @details Pure virtual method for converting token sequences back to text
-    std::string detokenize_json(const json &data) override;
+    std::string detokenize_json(const llamalib_json &data) override;
 
     /// @brief Generate embeddings with HTTP response support
     /// @param data JSON object containing embedding request
     /// @return JSON string with embedding data
     /// @details Protected method used internally for server-based embedding generation
-    std::string embeddings_json(const json &data) override;
+    std::string embeddings_json(const llamalib_json &data) override;
 
     /// @brief Generate text completion (override)
     /// @param data JSON object with prompt and parameters
     /// @param callback Optional callback for streaming responses
     /// @param callbackWithJSON Whether callback receives JSON format
     /// @return Generated completion text or JSON
-    std::string completion_json(const json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override;
+    std::string completion_json(const llamalib_json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override;
 
     /// @brief Apply a chat template to message data
     /// @param data JSON object containing messages to format
     /// @return Formatted string with template applied
     /// @details Pure virtual method for applying chat templates to conversation data
-    std::string apply_template_json(const json &data) override;
+    std::string apply_template_json(const llamalib_json &data) override;
 
     /// @brief Manage slots with HTTP response support
     /// @param data JSON object with slot operation
     /// @return JSON response string
     /// @details Protected method used internally for server-based slot management
-    std::string slot_json(const json &data) override;
+    std::string slot_json(const llamalib_json &data) override;
 
     /// @brief Cancel running request (override)
     /// @param data JSON object with cancellation parameters
@@ -137,7 +137,7 @@ private:
     /// @param callbackWithJSON Whether callback receives JSON format
     /// @return HTTP response body
     /// @details Internal method for communicating with remote LLM servers
-    std::string post_request(const std::string &path, const json &payload, CharArrayFn callback = nullptr, bool callbackWithJSON = true);
+    std::string post_request(const std::string &path, const llamalib_json &payload, CharArrayFn callback = nullptr, bool callbackWithJSON = true);
 };
 
 /// @ingroup c_api

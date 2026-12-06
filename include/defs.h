@@ -29,7 +29,11 @@
 #define UNDREAMAI_API
 #endif
 
-using json = nlohmann::ordered_json;
+using llamalib_json = nlohmann::ordered_json;
+// LLM_service.cpp defines LLAMALIB_NO_JSON_ALIAS: llama.cpp's server code defines its own `json` (common_json)
+#ifndef LLAMALIB_NO_JSON_ALIAS
+using json = llamalib_json;
+#endif
 
 typedef void (*CharArrayFn)(const char *);
 

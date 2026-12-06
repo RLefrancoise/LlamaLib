@@ -55,7 +55,7 @@ public:
     /// @return Pointer to newly created LLMService instance
     /// @details Factory method for creating instances from structured parameter data
     /// See https://github.com/ggml-org/llama.cpp/tree/master/tools/server#usage for arguments.
-    static LLMService *from_params(const json &params_json);
+    static LLMService *from_params(const llamalib_json &params_json);
 
     /// @brief Create LLMService from command line string
     /// @param command Command line argument string
@@ -75,7 +75,7 @@ public:
     /// @param params_json JSON object with parameters
     /// @return Vector of C-style argument strings
     /// @details Utility function for converting structured parameters to argv format
-    static std::vector<char *> jsonToArguments(const json &params_json);
+    static std::vector<char *> jsonToArguments(const llamalib_json &params_json);
 
     /// @brief Initialize from argc/argv parameters
     /// @param argc Argument count
@@ -96,7 +96,7 @@ public:
     /// @brief Returns the construct command
     std::string get_command() { return command; }
 
-    std::string encapsulate_route(const json &body, handler_t route_handler);
+    std::string encapsulate_route(const llamalib_json &body, handler_t route_handler);
 
     //=================================== LLM METHODS START ===================================//
 
@@ -105,44 +105,44 @@ public:
     /// @brief Tokenize input (override)
     /// @param data JSON object containing text to tokenize
     /// @return JSON string with token data
-    std::string tokenize_json(const json &data) override;
+    std::string tokenize_json(const llamalib_json &data) override;
 
     /// @brief Convert tokens back to text
     /// @param data JSON object containing token IDs
     /// @return JSON string containing detokenized text
     /// @details Pure virtual method for converting token sequences back to text
-    std::string detokenize_json(const json &data) override;
+    std::string detokenize_json(const llamalib_json &data) override;
 
     /// @brief Generate embeddings with HTTP response support
     /// @param data JSON object containing embedding request
     /// @return JSON string with embedding data
     /// @details Protected method used internally for server-based embedding generation
-    std::string embeddings_json(const json &data) override;
+    std::string embeddings_json(const llamalib_json &data) override;
 
     /// @brief Apply a chat template to message data
     /// @param data JSON object containing messages to format
     /// @return Formatted string with template applied
     /// @details Pure virtual method for applying chat templates to conversation data
-    std::string apply_template_json(const json &data) override;
+    std::string apply_template_json(const llamalib_json &data) override;
 
     /// @brief Generate completion (override)
     /// @param data JSON object with prompt and parameters
     /// @param callback Optional streaming callback function
     /// @param callbackWithJSON Whether callback receives JSON format
     /// @return Generated completion text or JSON
-    std::string completion_json(const json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override;
+    std::string completion_json(const llamalib_json &data, CharArrayFn callback = nullptr, bool callbackWithJSON = true) override;
 
     /// @brief Manage slots with HTTP response support
     /// @param data JSON object with slot operation
     /// @return JSON response string
     /// @details Protected method used internally for server-based slot management
-    std::string slot_json(const json &data) override;
+    std::string slot_json(const llamalib_json &data) override;
 
     /// @brief Configure LoRA weights with HTTP response support
     /// @param data JSON object with LoRA configuration
     /// @return JSON response string
     /// @details Protected method used internally for server-based LoRA configuration
-    std::string lora_weight_json(const json &data) override;
+    std::string lora_weight_json(const llamalib_json &data) override;
 
     /// @brief List available LoRA adapters
     /// @return JSON string containing list of available LoRA adapters
