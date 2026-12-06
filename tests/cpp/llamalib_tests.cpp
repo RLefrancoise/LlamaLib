@@ -120,7 +120,8 @@ void test_apply_template(LLM *llm, bool use_api)
     json data = json::array();
     data.push_back({{"role", "system"}, {"content", "you are an artificial intelligence assistant"}});
     data.push_back({{"role", "user"}, {"content", "Hello, how are you?"}});
-    data.push_back({{"role", "assistant"}, {"content", ""}});
+    // no trailing empty assistant message: since llama.cpp v1.1.1 a trailing assistant message is continued
+    // (continue_final_message) instead of getting a generation prompt; LLMAgent always ends with the user message
     std::string data_formatted;
     if (use_api)
         data_formatted = LLM_Apply_Template(llm, data.dump().c_str());
