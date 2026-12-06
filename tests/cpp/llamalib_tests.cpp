@@ -126,6 +126,8 @@ void test_apply_template(LLM *llm, bool use_api)
         data_formatted = LLM_Apply_Template(llm, data.dump().c_str());
     else
         data_formatted = llm->apply_template(data);
+    if (data_formatted != PROMPT)
+        std::cout << "expected: " << json(PROMPT).dump() << std::endl << "got:      " << json(data_formatted).dump() << std::endl;
     ASSERT(data_formatted == PROMPT);
 }
 
