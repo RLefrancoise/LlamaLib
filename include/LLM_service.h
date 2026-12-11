@@ -8,6 +8,10 @@
 
 #include <thread>
 #include <condition_variable>
+#include <atomic>
+#include <map>
+#include <memory>
+#include <mutex>
 
 #include "LLM.h"
 #include "completion_processor.h"
@@ -226,6 +230,13 @@ private:
     bool server_stopped = false;                ///< Server stop flag
 
     int next_available_slot = 0;
+
+    /// Stop flags of the completions running per slot. cancel() only raises them: the completion's reader then stops
+    /// and llama.cpp's server cancels the task in its own loop (server_response_reader::stop), as for a closed HTTP
+    /// connection. Releasing the slot from the caller's thread raced with that loop (a request cancelled while its
+    /// prompt was processed never ended, and a slot could sample another slot's logits).
+    std::mutex cancel_mutex;
+    std::multimap<int, std::shared_ptr<std::atomic<bool>>> running_completions;
 
     /// @brief Split command line string into arguments
     /// @param inputString String containing space-separated arguments

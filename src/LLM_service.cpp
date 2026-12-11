@@ -611,11 +611,37 @@ std::string LLMService::completion_json(const llamalib_json &data_in, CharArrayF
         llamalib_json data = data_in;
         data["stream"] = stream;
 
-        server_http_req req{ {}, {}, "", "", data.dump(), {}, always_false };
+        // cancel(id_slot) raises this flag; llama.cpp's server polls it like a closed connection and cancels the task
+        int id_slot = data.contains("id_slot") && data["id_slot"].is_number_integer() ? data["id_slot"].get<int>() : -1;
+        auto cancelled = std::make_shared<std::atomic<bool>>(false);
+        std::multimap<int, std::shared_ptr<std::atomic<bool>>>::iterator registration;
+        {
+            std::lock_guard<std::mutex> lock(cancel_mutex);
+            registration = running_completions.emplace(id_slot, cancelled);
+        }
+        struct Unregister
+        {
+            LLMService *service;
+            std::multimap<int, std::shared_ptr<std::atomic<bool>>>::iterator it;
+            ~Unregister()
+            {
+                std::lock_guard<std::mutex> lock(service->cancel_mutex);
+                service->running_completions.erase(it);
+            }
+        } unregister{this, registration};
+        const std::function<bool()> should_stop = [cancelled]() { return cancelled->load(); };
+
+        server_http_req req{ {}, {}, "", "", data.dump(), {}, should_stop };
         auto result = routes->post_completions(req);
         if (result->status != 200)
         {
             return result->data;
+        }
+
+        // cancelled before the first result: no stream was set up, nothing to read
+        if (*cancelled && !result->is_stream() && result->data.empty())
+        {
+            return ResponseConcatenator().get_result_json();
         }
 
         if (stream)
@@ -703,14 +729,12 @@ void LLMService::cancel(int id_slot)
         return;
     try
     {
-        for (auto &slot : ctx_server->impl->slots)
-        {
-            if (slot.id == id_slot)
-            {
-                release_slot(slot);
-                break;
-            }
-        }
+        // Only raise the stop flags of the slot's running completions (see completion_json): the server loop cancels
+        // the task itself. Touching the slot here, from another thread, raced with that loop.
+        std::lock_guard<std::mutex> lock(cancel_mutex);
+        auto range = running_completions.equal_range(id_slot);
+        for (auto it = range.first; it != range.second; ++it)
+            it->second->store(true);
     }
     catch (...)
     {
