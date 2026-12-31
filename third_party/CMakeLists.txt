@@ -152,6 +152,11 @@ if (NOT WIN32)
     endforeach()
 endif()
 
+if(ARCHITECTURE STREQUAL "android-arm64")
+    include(${CMAKE_SOURCE_DIR}/cmake/AndroidCpuDotprod.cmake)
+    add_cpu_dotprod()
+endif()
+
 if(ARCHITECTURE MATCHES "tinyblas")
     foreach (target llama-common ggml-cuda ggml-hip ggml-musa)
         if (TARGET ${target})

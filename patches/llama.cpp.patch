@@ -78,6 +78,35 @@ index 20de5a864..570fac830 100644
  endif()
  
  add_library(ggml-base
+diff --git a/ggml/src/ggml-backend-reg.cpp b/ggml/src/ggml-backend-reg.cpp
+index 680463cfa..76ed8cb96 100644
+--- a/ggml/src/ggml-backend-reg.cpp
++++ b/ggml/src/ggml-backend-reg.cpp
+@@ -30,6 +30,11 @@
+ #include "ggml-cpu.h"
+ #endif
+ 
++#ifdef GGML_USE_CPU_DOTPROD // LlamaLib: cmake/AndroidCpuDotprod.cmake
++#include "ggml-feats.h"
++extern "C" ggml_backend_reg_t ggml_backend_cpu_reg_dotprod(void);
++#endif
++
+ #ifdef GGML_USE_CUDA
+ #include "ggml-cuda.h"
+ #endif
+@@ -176,7 +181,12 @@
+         register_backend(ggml_backend_et_reg());
+ #endif
+ #ifdef GGML_USE_CPU
++#ifdef GGML_USE_CPU_DOTPROD
++        const auto feats = ggml_feats_get_arch64_runtime();
++        register_backend(feats.has_dotprod && feats.has_fp16 ? ggml_backend_cpu_reg_dotprod() : ggml_backend_cpu_reg());
++#else
+         register_backend(ggml_backend_cpu_reg());
++#endif
+ #endif
+     }
+ 
 diff --git a/ggml/src/ggml-hip/CMakeLists.txt b/ggml/src/ggml-hip/CMakeLists.txt
 index 7d9b71d1c..312f0851b 100644
 --- a/ggml/src/ggml-hip/CMakeLists.txt
